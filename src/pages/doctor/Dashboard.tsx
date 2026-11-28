@@ -299,36 +299,52 @@ export default function DoctorDashboard() {
 
             availability: dashboardData?.remindersDelivered.availability,
           },
-        ].map((stat) => (
-          <Card key={stat.label} padding="md">
-            <div className="flex items-center justify-between mb-0.5">
-              <div
-                className={`text-2xl font-bold ${
-                  stat.color === "rose" ? "text-rose-600" : "text-slate-900"
-                }`}
-              >
-                {stat.value}
-              </div>
-              {stat.availability && stat.availability !== "available" && (
-                <span
-                  className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${
-                    stat.availability === "error"
-                      ? "bg-rose-100 text-rose-700"
-                      : "bg-amber-100 text-amber-700"
+        ].map((stat) => {
+          const isEscalationCardClickable =
+            stat.label === "Open Escalations" && openEscalations.length > 0
+          return (
+            <Card
+              key={stat.label}
+              padding="md"
+              hover={isEscalationCardClickable}
+              onClick={
+                isEscalationCardClickable
+                  ? () =>
+                      navigate(
+                        `/doctor/patients/${openEscalations[0]?.id}/care-team`,
+                      )
+                  : undefined
+              }
+            >
+              <div className="flex items-center justify-between mb-0.5">
+                <div
+                  className={`text-2xl font-bold ${
+                    stat.color === "rose" ? "text-rose-600" : "text-slate-900"
                   }`}
                 >
-                  {stat.availability}
-                </span>
-              )}
-            </div>
-            <div className="text-sm font-medium text-slate-700">
-              {stat.label}
-            </div>
-            <div className="text-xs text-slate-400 mt-0.5 truncate">
-              {stat.sub}
-            </div>
-          </Card>
-        ))}
+                  {stat.value}
+                </div>
+                {stat.availability && stat.availability !== "available" && (
+                  <span
+                    className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${
+                      stat.availability === "error"
+                        ? "bg-rose-100 text-rose-700"
+                        : "bg-amber-100 text-amber-700"
+                    }`}
+                  >
+                    {stat.availability}
+                  </span>
+                )}
+              </div>
+              <div className="text-sm font-medium text-slate-700">
+                {stat.label}
+              </div>
+              <div className="text-xs text-slate-400 mt-0.5 truncate">
+                {stat.sub}
+              </div>
+            </Card>
+          )
+        })}
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">

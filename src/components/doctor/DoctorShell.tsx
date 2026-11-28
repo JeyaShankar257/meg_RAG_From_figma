@@ -47,6 +47,9 @@ export default function DoctorShell() {
 
   const [escalationCount, setEscalationCount] = useState(0)
 
+  const [firstEscalationPatientId, setFirstEscalationPatientId] =
+    useState<string | null>(null)
+
   const loadSidebarData = useCallback(() => {
     setPatientsLoading(true)
 
@@ -55,13 +58,24 @@ export default function DoctorShell() {
     Promise.all([api.patients.list(), api.escalations.list()])
 
       .then(([patientsResult, escalationsResult]) => {
-        setPatients(patientsResult.patients)
-
         const open = (escalationsResult.escalations as Array<{
           status?: string
+          patient_id?: string
         }>).filter((e) => e.status === "open")
 
+        const openPatientIds = new Set(
+          open.map((e) => e.patient_id).filter(Boolean),
+        )
+
+        setPatients(
+          patientsResult.patients.map((p) => ({
+            ...p,
+            hasEscalation: p.hasEscalation || openPatientIds.has(p.id),
+          })),
+        )
+
         setEscalationCount(open.length)
+        setFirstEscalationPatientId(open[0]?.patient_id ?? null)
       })
 
       .catch((err) => {
@@ -300,7 +314,13 @@ export default function DoctorShell() {
             {openEscalations > 0 && (
               <div
                 className="flex items-center gap-1.5 bg-rose-50 text-rose-700 border border-rose-200 text-xs px-3 py-1.5 rounded-full font-medium cursor-pointer hover:bg-rose-100 transition-colors"
-                onClick={() => navigate("/doctor")}
+                onClick={() =>
+                  navigate(
+                    firstEscalationPatientId
+                      ? `/doctor/patients/${firstEscalationPatientId}/care-team`
+                      : "/doctor",
+                  )
+                }
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
                 {openEscalations} Active Escalation

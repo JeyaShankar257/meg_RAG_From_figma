@@ -470,13 +470,45 @@ describe("Controlled Authentication Lifecycle (Tasks 2.1 - 2.8)", () => {
       expect(profile.approval_status).toBe("approved")
     })
 
-    it("allows admin to list doctor invitations", async () => {
-      const res = await app.request("/auth/doctor-invitations", {
+    it("allows admin to list doctor invitations and filter pending approvals", async () => {
+      testStore.profiles.push({
+        id: "doc-pending-list",
+        workspace_id: workspaceId,
+        role: "doctor",
+        full_name: "Dr. Pending List",
+        email: "dr.pending.list@mednova.clinic",
+        approval_status: "pending",
+      })
+
+      const res = await app.request("/auth/doctor-invitations?filter=all", {
         headers: { Authorization: "Bearer demo-token-admin" },
       })
       expect(res.status).toBe(200)
       const body = (await res.json()) as any
+      expect(body.success).toBe(true)
+      expect(Array.isArray(body.invitations)).toBe(true)
       expect(Array.isArray(body.doctors)).toBe(true)
+      expect(
+        body.invitations.some((d: any) => d.approvalStatus === "approved"),
+      ).toBe(true)
+      expect(
+        body.invitations.some((d: any) => d.approvalStatus === "pending"),
+      ).toBe(true)
+
+      const pendingRes = await app.request(
+        "/auth/doctor-invitations?filter=pending",
+        {
+          headers: { Authorization: "Bearer demo-token-admin" },
+        },
+      )
+      expect(pendingRes.status).toBe(200)
+      const pendingBody = (await pendingRes.json()) as any
+      expect(pendingBody.invitations.length).toBeGreaterThan(0)
+      expect(
+        pendingBody.invitations.every(
+          (d: any) => d.approvalStatus === "pending",
+        ),
+      ).toBe(true)
     })
 
     it("approves pending doctor idempotently and records audit event", async () => {

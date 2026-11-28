@@ -38,6 +38,15 @@ healthRouter.get("/live", (c) =>
 healthRouter.get("/diagnostics", (c) => {
     try {
         const config = getConfig();
+        let serviceRoleKeyRole: string | null = null;
+        try {
+            const payload = config.supabaseServiceRoleKey.split(".")[1];
+            if (payload) {
+                serviceRoleKeyRole = JSON.parse(Buffer.from(payload, "base64").toString()).role ?? null;
+            }
+        } catch {
+            serviceRoleKeyRole = "unparseable";
+        }
         return c.json({
             status: "ok",
             service: config.serviceName,
@@ -46,6 +55,7 @@ healthRouter.get("/diagnostics", (c) => {
             diagnostics: {
                 supabaseUrlPresent: Boolean(config.supabaseUrl),
                 serviceRoleKeyPresent: Boolean(config.supabaseServiceRoleKey),
+                serviceRoleKeyRole,
                 authAdminKeyPresent: Boolean(config.authAdminKey),
                 anonKeyPresent: Boolean(config.supabaseAnonKey),
                 apiOrigin: config.apiOrigin,

@@ -58,7 +58,9 @@ export default function AdminDashboard() {
       ])
 
       if (invitesRes.status === "fulfilled") {
-        setInvitations(invitesRes.value.invitations || [])
+        setInvitations(
+          invitesRes.value.invitations || invitesRes.value.doctors || [],
+        )
       } else {
         setError("Unable to load doctor accounts roster.")
       }

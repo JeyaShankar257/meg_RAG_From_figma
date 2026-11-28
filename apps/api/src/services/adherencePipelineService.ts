@@ -70,6 +70,12 @@ function getDrugSpecificRisks(medications: Array<{ name: string; dosage?: string
     return risks;
 }
 
+function assertNoDbError(result: { error?: { message?: string } | null } | null | undefined, context: string) {
+    if (result?.error) {
+        throw new Error(`${context}: ${result.error.message || "Unknown database error"}`);
+    }
+}
+
 /**
  * Ensures a durable pipeline run exists for the patient and contains the 4 canonical stages.
  */
@@ -131,7 +137,8 @@ export async function ensureCanonicalPipelineRun(patientId: string, workspaceId:
     }
 
     if (stagesToInsert.length > 0) {
-        await admin.from("pipeline_stages").insert(stagesToInsert);
+        const insertRes = await admin.from("pipeline_stages").insert(stagesToInsert);
+        assertNoDbError(insertRes, "Failed to initialize pipeline stages");
     }
 
     // Refresh stages list
@@ -253,7 +260,7 @@ export async function evaluateDailyPatternForPatient(
     }
 
     // 4. Ensure durable pipeline run and 4 canonical stages
-    const { run, stages } = await ensureCanonicalPipelineRun(patientId, patient.workspace_id, correlationId);
+    const { run, stages } = await ensureCanonicalPipelineRun(resolvedPatientId, patient.workspace_id, correlationId);
 
     const stageMap = new Map<PipelineStageKey, any>(stages.map((s: any) => [s.stage_key, s]));
     const patternStage = stageMap.get("pattern_detection_agent");
@@ -408,7 +415,7 @@ export async function evaluateDailyPatternForPatient(
         }
 
         // Update SOS stage to 'error' (indicates active clinical critical alert in UI)
-        await admin
+        const sosUpdateRes = await admin
             .from("pipeline_stages")
             .update({
                 status: "error",
@@ -416,8 +423,9 @@ export async function evaluateDailyPatternForPatient(
                 updated_at: evaluatedAt,
             })
             .eq("id", sosStage.id);
+        assertNoDbError(sosUpdateRes, "Failed to update SOS pipeline stage");
 
-        await admin.from("pipeline_stage_logs").insert({
+        const sosLogRes = await admin.from("pipeline_stage_logs").insert({
             pipeline_stage_id: sosStage.id,
             level: "error" as PipelineLogLevel,
             message: `Level 2 SOS triggered: Critical non-adherence persistence (${consecutiveSkips} consecutive days). Care team alert activated.`,
@@ -429,6 +437,7 @@ export async function evaluateDailyPatternForPatient(
             },
             correlation_id: correlationId,
         });
+        assertNoDbError(sosLogRes, "Failed to insert SOS pipeline stage log");
 
         // Notify Guardian if registered
         if (patient.guardian_email) {

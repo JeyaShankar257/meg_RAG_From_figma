@@ -462,15 +462,23 @@ authRouter.get(
   requireRole("admin"),
   async (c) => {
     const user = c.get("user")
+    const filter = c.req.query("filter")
     const admin = getAdminClient()
-    const { data: doctors, error } = await admin
+    let query = admin
       .from("profiles")
       .select(
         "id, full_name, email, approval_status, must_change_password, created_at, approved_at, invited_by_profile_id",
       )
       .eq("workspace_id", user.workspaceId)
       .eq("role", "doctor")
-      .order("created_at", { ascending: false })
+
+    if (filter === "pending") {
+      query = query.eq("approval_status", "pending")
+    }
+
+    const { data: doctors, error } = await query.order("created_at", {
+      ascending: false,
+    })
 
     if (error) {
       throw ApiError.internal(
@@ -479,17 +487,21 @@ authRouter.get(
       )
     }
 
+    const mappedDoctors = (doctors || []).map((d) => ({
+      id: d.id,
+      fullName: d.full_name,
+      email: d.email,
+      approvalStatus: d.approval_status,
+      mustChangePassword: Boolean(d.must_change_password),
+      createdAt: d.created_at,
+      approvedAt: d.approved_at,
+      invitedBy: d.invited_by_profile_id,
+    }))
+
     return c.json({
-      doctors: (doctors || []).map((d) => ({
-        id: d.id,
-        fullName: d.full_name,
-        email: d.email,
-        approvalStatus: d.approval_status,
-        mustChangePassword: Boolean(d.must_change_password),
-        createdAt: d.created_at,
-        approvedAt: d.approved_at,
-        invitedBy: d.invited_by_profile_id,
-      })),
+      success: true,
+      invitations: mappedDoctors,
+      doctors: mappedDoctors,
     })
   },
 )
@@ -1160,8 +1172,8 @@ authRouter.post("/refresh", async (c) => {
     })
   }
 
-  const admin = getAdminClient()
-  const { data, error } = await admin.auth.refreshSession({
+  const publicAuth = getPublicAuthClient()
+  const { data, error } = await publicAuth.auth.refreshSession({
     refresh_token: refreshToken,
   })
 

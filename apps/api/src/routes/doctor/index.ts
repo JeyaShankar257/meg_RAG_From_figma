@@ -1162,17 +1162,17 @@ const getPipelineHandler = async (c: any) => {
     const stagesList = rawStages || [];
     const stageIds = stagesList.map((s: any) => s.id);
 
-    // 5. Fetch bounded recent logs for all stages in run
+    // 5. Fetch bounded recent logs for all stages in run (newest 100, returned chronologically)
     const logsByStageId = new Map<string, any[]>();
     if (stageIds.length > 0) {
         const { data: rawLogs } = await admin
             .from("pipeline_stage_logs")
             .select("*")
             .in("pipeline_stage_id", stageIds)
-            .order("created_at", { ascending: true })
+            .order("created_at", { ascending: false })
             .limit(100);
 
-        for (const log of rawLogs || []) {
+        for (const log of (rawLogs || []).reverse()) {
             const existing = logsByStageId.get(log.pipeline_stage_id) || [];
             existing.push({
                 id: log.id,

@@ -86,7 +86,30 @@ patientsRouter.get("/", async (c) => {
         throw ApiError.internal("Failed to retrieve patients", error.message);
     }
 
-    return c.json({ patients: patients || [] });
+    const patientList = patients || [];
+    const patientIds = patientList.map((p: any) => p.id).filter(Boolean);
+    const openEscalationPatientIds = new Set<string>();
+
+    if (patientIds.length > 0) {
+        const { data: openEscs } = await admin
+            .from("escalations")
+            .select("patient_id")
+            .in("patient_id", patientIds)
+            .eq("status", "open");
+
+        for (const esc of openEscs || []) {
+            if (esc.patient_id) {
+                openEscalationPatientIds.add(esc.patient_id);
+            }
+        }
+    }
+
+    const enrichedPatients = patientList.map((p: any) => ({
+        ...p,
+        hasEscalation: openEscalationPatientIds.has(p.id),
+    }));
+
+    return c.json({ patients: enrichedPatients });
 });
 
 // ─── 2. Get Patient Details (GET /patients/:id) ──────────────────────────────

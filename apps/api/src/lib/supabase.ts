@@ -13,6 +13,11 @@ export function getAdminClient(): SupabaseClient {
         const config = getConfig();
         _adminClient = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
             auth: { persistSession: false, autoRefreshToken: false },
+            global: {
+                headers: {
+                    Authorization: `Bearer ${config.supabaseServiceRoleKey}`,
+                },
+            },
         });
     }
     return _adminClient;

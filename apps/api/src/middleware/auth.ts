@@ -83,13 +83,24 @@ export async function authMiddleware(c: Context, next: Next) {
         throw ApiError.unauthorized("Session expired or invalid token");
     }
 
-    const { data: profile, error: profErr } = await admin
+    const { data: adminProfile, error: profErr } = await admin
         .from("profiles")
         .select("id, workspace_id, role, email, approval_status, must_change_password")
         .eq("id", authData.user.id)
-        .single();
+        .maybeSingle();
 
-    if (profErr || !profile) {
+    let profile = adminProfile;
+    if (!profile) {
+        const userClient = getUserClient(token);
+        const { data: userProfile } = await userClient
+            .from("profiles")
+            .select("id, workspace_id, role, email, approval_status, must_change_password")
+            .eq("id", authData.user.id)
+            .maybeSingle();
+        profile = userProfile;
+    }
+
+    if (!profile) {
         throw ApiError.forbidden("User profile not found or inactive");
     }
 

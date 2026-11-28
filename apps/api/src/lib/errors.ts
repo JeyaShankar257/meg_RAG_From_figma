@@ -93,8 +93,12 @@ export function handleApiError(err: unknown, c: Context) {
     return c.json(
         {
             error: "internal_server_error",
-            message: "An internal server error occurred",
+            message:
+                process.env["NODE_ENV"] !== "production"
+                    ? `Internal server error: ${message}`
+                    : "An internal server error occurred",
             correlationId,
+            ...(process.env["NODE_ENV"] !== "production" ? { details: message } : {}),
         },
         500,
     );

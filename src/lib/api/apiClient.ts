@@ -43,6 +43,8 @@ type ApiPatient = {
   gender?: string
   address?: string
   status?: "active" | "invited" | "pending" | "inactive"
+  hasEscalation?: boolean
+  has_escalation?: boolean
   conditions?: Array<string | { name?: string }>
   visits?: Array<{ visit_date?: string }>
 }
@@ -81,7 +83,7 @@ export function normalizePatient(patient: ApiPatient): Patient {
       : [],
     adherenceScore: 0,
     trend: "stable",
-    hasEscalation: false,
+    hasEscalation: Boolean(patient.hasEscalation ?? patient.has_escalation),
     lastVisit:
       patient.visits
         ?.map((visit) => visit.visit_date)
@@ -252,7 +254,53 @@ export function saveDevelopmentUser(user: ApiUser): void {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+let refreshInFlight: Promise<string | null> | null = null
+
+async function refreshAccessToken(): Promise<string | null> {
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) return null
+
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/auth/refresh`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refreshToken }),
+        })
+        if (!res.ok) {
+          clearSessionTokens()
+          return null
+        }
+        const data = (await res.json()) as {
+          token?: string
+          refreshToken?: string
+        }
+        if (data?.token && data?.refreshToken) {
+          saveSessionTokens(data.token, data.refreshToken)
+          return data.token
+        }
+        return null
+      } catch {
+        return null
+      } finally {
+        refreshInFlight = null
+      }
+    })()
+  }
+
+  return refreshInFlight
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  allowRefresh = true,
+): Promise<T> {
   const token = localStorage.getItem(ACCESS_TOKEN_KEY)
   const correlationId = crypto.randomUUID()
 
@@ -272,6 +320,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       ...options.headers,
     },
   })
+
+  if (
+    response.status === 401 &&
+    allowRefresh &&
+    !path.startsWith("/auth/login") &&
+    !path.startsWith("/auth/refresh")
+  ) {
+    const newToken = await refreshAccessToken()
+    if (newToken) {
+      return request<T>(path, options, false)
+    }
+  }
 
   const body = (await response.json().catch(() => undefined)) as {
     message?: string
@@ -421,9 +481,11 @@ export const api = {
 
     doctorInvitations: {
       list: (filter?: "pending" | "all") =>
-        request<{ success: boolean; invitations: DoctorInvitation[] }>(
-          `/auth/doctor-invitations${filter ? `?filter=${filter}` : ""}`,
-        ),
+        request<{
+          success: boolean
+          invitations: DoctorInvitation[]
+          doctors?: DoctorInvitation[]
+        }>(`/auth/doctor-invitations${filter ? `?filter=${filter}` : ""}`),
       create: (data: {
         workspaceId?: string
         email: string
