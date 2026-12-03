@@ -160,6 +160,7 @@ export function RequireRole({
   const isPatientActive =
     user?.role !== "patient" ||
     user?.patientStatus === "active" ||
+    user?.patientStatus === "discharged" ||
     user?.patientStatus === undefined
 
   const hasPortalAccess =

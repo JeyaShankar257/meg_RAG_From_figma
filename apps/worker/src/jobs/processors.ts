@@ -145,6 +145,8 @@ export async function processSendReminder(
 
     // 2. Deliver via Nodemailer SMTP or Resend (or captured mock in dev/demo)
     let providerMessageId = `mock_email_${Date.now()}`;
+    const websiteUrl = (process.env["API_ORIGIN"] || "http://localhost:8443").replace(/\/$/, "");
+    const reminderText = `${message || "It is time to take your scheduled medication."}\n\nLog your dose in the Patient Portal: ${websiteUrl}/patient`;
     const smtpUser = process.env["SMTP_USER"];
     const smtpPass = (process.env["SMTP_PASS"] || "").replace(/\s+/g, "");
 
@@ -161,7 +163,7 @@ export async function processSendReminder(
                 from: sender,
                 to: job.payload.email || smtpUser,
                 subject: "Medication Reminder — MedNova",
-                text: message || "It is time to take your scheduled medication.",
+                text: reminderText,
             });
             providerMessageId = info.messageId;
         } catch (err: any) {
@@ -173,7 +175,7 @@ export async function processSendReminder(
                 from: process.env["RESEND_FROM_ADDRESS"] || "onboarding@resend.dev",
                 to: job.payload.email || "patient@example.com",
                 subject: "Medication Reminder — MedNova",
-                text: message || "It is time to take your scheduled medication.",
+                text: reminderText,
             });
             if (result.error) {
                 return { success: false, retryable: true, error: result.error.message };

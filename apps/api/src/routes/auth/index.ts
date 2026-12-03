@@ -398,7 +398,7 @@ authRouter.post("/login", async (c) => {
         "Your patient account has not been activated. Please check your invitation email.",
       )
     }
-    if (patient.status !== "active") {
+    if (patient.status !== "active" && patient.status !== "discharged") {
       throw ApiError.unauthorized(
         "Your patient account is inactive. Please contact your care team.",
       )
@@ -1468,10 +1468,20 @@ authRouter.get("/me", authMiddleware, async (c) => {
     .eq("id", user.profileId)
     .maybeSingle()
 
+  let patientStatus: string | undefined = undefined
+  if (user.role === "patient" && user.patientId) {
+    const { data: pat } = await admin
+      .from("patients")
+      .select("status")
+      .eq("id", user.patientId)
+      .maybeSingle()
+    patientStatus = pat?.status
+  }
+
   return c.json({
     user: {
       id: user.profileId,
-      ...(user.patientId ? { patientId: user.patientId } : {}),
+      ...(user.patientId ? { patientId: user.patientId, patientStatus } : {}),
       role: user.role,
       fullName: profile?.full_name ?? undefined,
       email: user.email,

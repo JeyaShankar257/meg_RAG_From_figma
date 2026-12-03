@@ -142,6 +142,14 @@ export default function PatientPage() {
   )
   const [resendingInvite, setResendingInvite] = useState(false)
   const [inviteBanner, setInviteBanner] = useState<string | null>(null)
+  const [updatingConditionId, setUpdatingConditionId] = useState<string | null>(
+    null,
+  )
+  const [showDischargeModal, setShowDischargeModal] = useState(false)
+  const [dischargeNotes, setDischargeNotes] = useState("")
+  const [stopActiveMedsOnDischarge, setStopActiveMedsOnDischarge] =
+    useState(true)
+  const [discharging, setDischarging] = useState(false)
 
   useEffect(() => {
     if (!isBackendConfigured() || !patientId) return
@@ -935,8 +943,8 @@ export default function PatientPage() {
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            {patient.status !== "active" && (
+          <div className="flex items-center gap-3 flex-wrap">
+            {(patient.status === "pending" || patient.status === "invited") && (
               <Button
                 variant="outline"
                 size="sm"
@@ -960,8 +968,65 @@ export default function PatientPage() {
             >
               Care Team View
             </Button>
+            {patient.status === "discharged" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={discharging}
+                onClick={async () => {
+                  setDischarging(true)
+                  try {
+                    await api.patients.reactivate(patient.id)
+                    setPatient((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            status: "active",
+                            dischargedAt: undefined,
+                            dischargeNotes: undefined,
+                          }
+                        : prev,
+                    )
+                    setInviteBanner("Patient reactivated for active care.")
+                  } catch (err: any) {
+                    setDataError(err?.message || "Failed to reactivate patient.")
+                  } finally {
+                    setDischarging(false)
+                  }
+                }}
+              >
+                Reactivate Patient
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowDischargeModal(true)}
+                className="border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+              >
+                Discharge / Archive
+              </Button>
+            )}
           </div>
         </div>
+
+        {patient.status === "discharged" && (
+          <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-sm text-indigo-900 flex items-start justify-between gap-4">
+            <div>
+              <div className="font-semibold">
+                Patient Discharged / Care Completed
+                {patient.dischargedAt
+                  ? ` on ${new Date(patient.dischargedAt).toLocaleDateString()}`
+                  : ""}
+              </div>
+              {patient.dischargeNotes && (
+                <p className="text-xs text-indigo-700 mt-0.5">
+                  Notes: {patient.dischargeNotes}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Care team chips */}
         <div className="flex items-center gap-2 mt-3 flex-wrap">
@@ -1096,6 +1161,102 @@ export default function PatientPage() {
                 ))}
               </div>
             </Card>
+
+            {/* Conditions & Recovery Status */}
+            <div className="lg:col-span-3">
+              <Card padding="md">
+                <CardHeader>
+                  <CardTitle>Conditions &amp; Recovery Status</CardTitle>
+                </CardHeader>
+                {(patient.conditionRecords && patient.conditionRecords.length > 0) ||
+                patient.conditions.length > 0 ? (
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {(patient.conditionRecords &&
+                    patient.conditionRecords.length > 0
+                      ? patient.conditionRecords
+                      : patient.conditions.map((name, idx) => ({
+                          id: `cond-${idx}`,
+                          name,
+                          status: "active" as const,
+                        }))
+                    ).map((cond) => (
+                      <div
+                        key={cond.id}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/60"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-medium text-slate-800 truncate">
+                              {cond.name}
+                            </span>
+                            <StatusPill status={cond.status} />
+                          </div>
+                          {cond.resolvedAt && (
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              Resolved{" "}
+                              {new Date(cond.resolvedAt).toLocaleDateString()}
+                            </div>
+                          )}
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          loading={updatingConditionId === cond.id}
+                          onClick={async () => {
+                            const nextStatus =
+                              cond.status === "resolved" ? "active" : "resolved"
+                            setUpdatingConditionId(cond.id)
+                            try {
+                              const res =
+                                await api.patients.updateConditionStatus(
+                                  patient.id,
+                                  cond.id,
+                                  nextStatus,
+                                )
+                              setPatient((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      conditionRecords: (
+                                        prev.conditionRecords ?? []
+                                      ).map((c) =>
+                                        c.id === cond.id
+                                          ? {
+                                              ...c,
+                                              status: res.condition.status,
+                                              resolvedAt:
+                                                res.condition.resolvedAt ??
+                                                undefined,
+                                            }
+                                          : c,
+                                      ),
+                                    }
+                                  : prev,
+                              )
+                            } catch (err: any) {
+                              setDataError(
+                                err?.message ||
+                                  "Failed to update condition status.",
+                              )
+                            } finally {
+                              setUpdatingConditionId(null)
+                            }
+                          }}
+                        >
+                          {cond.status === "resolved"
+                            ? "Reopen"
+                            : "Mark Resolved"}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-400">
+                    No conditions recorded for this patient.
+                  </p>
+                )}
+              </Card>
+            </div>
 
             {/* Score trend */}
             <div className="lg:col-span-3">
@@ -1960,6 +2121,95 @@ export default function PatientPage() {
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {/* Discharge / Archive Patient Modal */}
+      {showDischargeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">
+                Discharge / Archive Patient
+              </h3>
+              <button
+                onClick={() => setShowDischargeModal(false)}
+                className="text-slate-400 hover:text-slate-600 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              Discharging <strong>{patient.name}</strong> moves them to the
+              Discharged filter, stops automated adherence warnings, and keeps
+              their portal read-only for historical records.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Closing / Discharge Notes (optional)
+              </label>
+              <textarea
+                rows={3}
+                value={dischargeNotes}
+                onChange={(e) => setDischargeNotes(e.target.value)}
+                placeholder="e.g. Symptoms fully resolved; follow-up as needed."
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={stopActiveMedsOnDischarge}
+                onChange={(e) =>
+                  setStopActiveMedsOnDischarge(e.target.checked)
+                }
+                className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+              />
+              <span>Mark active medications as completed / inactive</span>
+            </label>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowDischargeModal(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                loading={discharging}
+                onClick={async () => {
+                  setDischarging(true)
+                  try {
+                    const res = await api.patients.discharge(patient.id, {
+                      dischargeNotes: dischargeNotes.trim() || undefined,
+                      stopActiveMedications: stopActiveMedsOnDischarge,
+                    })
+                    setPatient((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            status: "discharged",
+                            dischargedAt: res.patient.dischargedAt,
+                            dischargeNotes:
+                              res.patient.dischargeNotes ?? undefined,
+                          }
+                        : prev,
+                    )
+                    setShowDischargeModal(false)
+                    setDischargeNotes("")
+                    setInviteBanner("Patient discharged and archived.")
+                  } catch (err: any) {
+                    setDataError(err?.message || "Failed to discharge patient.")
+                  } finally {
+                    setDischarging(false)
+                  }
+                }}
+              >
+                Confirm Discharge
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

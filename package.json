@@ -14,6 +14,7 @@
     "test:frontend": "corepack pnpm --filter @mednova/api exec tsx --test ../../src/lib/api/ai.test.ts ../../src/lib/rag/ragIntegration.test.ts ../../src/lib/api/doctorPortal.test.ts ../../src/lib/auth/controlledAuth.test.ts ../../src/lib/api/patientPortal.test.ts",
     "e2e:demo": "node scripts/e2e-demo.mjs",
     "e2e:rag": "corepack pnpm --filter @mednova/api exec tsx ../../scripts/e2e-rag-workflow.ts",
+    "eval:rag": "corepack pnpm --filter @mednova/api exec tsx ../../scripts/eval-rag.ts",
     "e2e:doctor": "corepack pnpm --filter @mednova/api exec tsx src/scripts/e2e-doctor-portal-workflow.ts",
     "e2e:patient": "corepack pnpm --filter @mednova/api exec tsx src/scripts/e2e-patient-portal-workflow.ts",
     "verify:integration": "node --env-file=.env scripts/verify-integration.mjs",

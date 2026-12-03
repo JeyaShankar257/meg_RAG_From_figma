@@ -8,6 +8,14 @@ export interface Doctor {
   avatar?: string;
 }
 
+export interface ConditionRecord {
+  id: string;
+  name: string;
+  status: "active" | "resolved";
+  diagnosedAt?: string;
+  resolvedAt?: string;
+}
+
 export interface Patient {
   id: string;
   patientId: string; // PT-00231 format
@@ -18,10 +26,13 @@ export interface Patient {
   gender: string;
   phone: string;
   address: string;
-  status: "active" | "invited" | "pending";
+  status: "active" | "invited" | "pending" | "discharged";
   assignedDoctor: string;
   careTeam: string[];
   conditions: string[];
+  conditionRecords?: ConditionRecord[];
+  dischargedAt?: string;
+  dischargeNotes?: string;
   adherenceScore: number;
   trend: "up" | "down" | "stable";
   hasEscalation: boolean;

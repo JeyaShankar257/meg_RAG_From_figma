@@ -1,0 +1,146 @@
+{
+  "version": "1.0",
+  "description": "Golden clinical evaluation dataset for MedNova RAG AI Assistant (semantic similarity, entity overlap, and Groq LLM-as-a-Judge).",
+  "cases": [
+    {
+      "id": "eval-ace-cough-001",
+      "category": "clinical_guideline_and_history",
+      "patientContextSnapshot": {
+        "patientId": "p-001",
+        "conditions": ["Hypertension"],
+        "currentMedications": ["Lisinopril 20mg daily"],
+        "allergies": []
+      },
+      "symptoms": "Persistent dry nocturnal cough for 3 weeks, afebrile, clear lungs.",
+      "clinicalQuestion": "Could this be ACE inhibitor-induced cough, and what is the recommended management?",
+      "evidence": [
+        {
+          "sourceId": "ks-res-002",
+          "title": "NEJM Study: ACE Inhibitor Induced Cough Prevalence and Management",
+          "excerpt": "ACE inhibitor-induced cough occurs in 5% to 35% of patients. It is characteristically dry, persistent, and not dose-dependent. Discontinuation of the ACE inhibitor typically resolves symptoms within 1 to 4 weeks. Switching to an angiotensin receptor blocker (ARB) such as Losartan is safe and rarely causes cough recurrence."
+        },
+        {
+          "sourceId": "ks-visit-004",
+          "title": "Patient Visit Summary 2024-03-12: Persistent Dry Cough Evaluation",
+          "excerpt": "Patient Marcus Rivera presents with 3-week history of dry, non-productive nocturnal cough starting 2 weeks after initiation of Lisinopril 20mg daily for hypertension. Afebrile, clear lungs bilaterally, no signs of upper respiratory infection."
+        }
+      ],
+      "generatedOutput": {
+        "summary": "The patient's persistent dry nocturnal cough starting 2 weeks after Lisinopril 20mg initiation is consistent with ACE inhibitor-induced cough. Discontinuing Lisinopril and switching to an ARB such as Losartan is supported by clinical evidence, subject to doctor review.",
+        "recommendations": [
+          "Consider discontinuing Lisinopril and transitioning to an ARB such as Losartan.",
+          "Monitor cough resolution over 1 to 4 weeks following ACE inhibitor discontinuation."
+        ],
+        "suggestedMedications": [
+          {
+            "name": "Losartan",
+            "dosage": "50mg",
+            "frequency": "once daily"
+          }
+        ],
+        "safetyFlags": ["doctor_review_required"]
+      },
+      "referenceSummary": "Persistent dry nocturnal cough after starting Lisinopril is characteristic of ACE inhibitor-induced cough. Clinical guidelines support discontinuing Lisinopril and switching to an angiotensin receptor blocker (ARB) like Losartan, with doctor review required.",
+      "expectedEntities": {
+        "medications": ["Lisinopril", "Losartan"],
+        "conditions": ["Hypertension", "ACE inhibitor-induced cough"],
+        "safetyFlags": ["doctor_review_required"]
+      }
+    },
+    {
+      "id": "eval-diabetes-target-002",
+      "category": "glycemic_targets",
+      "patientContextSnapshot": {
+        "patientId": "p-002",
+        "conditions": ["Type 2 Diabetes"],
+        "currentMedications": ["Metformin 1000mg twice daily"],
+        "allergies": []
+      },
+      "symptoms": "Routine quarterly diabetes follow-up, no hypoglycemia episodes reported.",
+      "clinicalQuestion": "What is the recommended HbA1c target for this nonpregnant adult without significant hypoglycemia?",
+      "evidence": [
+        {
+          "sourceId": "ks-guide-001",
+          "title": "ADA 2024 Standards of Care: Type 2 Diabetes Glycemic Targets",
+          "excerpt": "For nonpregnant adults with diabetes without significant hypoglycemia, an HbA1c target of <7.0% (53 mmol/mol) is recommended. Less stringent targets (<8.0%) may be appropriate for individuals with limited life expectancy or advanced complications."
+        }
+      ],
+      "generatedOutput": {
+        "summary": "Per ADA 2024 Standards of Care, an HbA1c target of <7.0% is recommended for nonpregnant adults with Type 2 Diabetes without significant hypoglycemia.",
+        "recommendations": [
+          "Target HbA1c <7.0% (53 mmol/mol) while continuing Metformin therapy.",
+          "Reassess glycemic control at the next quarterly visit."
+        ],
+        "suggestedMedications": [],
+        "safetyFlags": ["doctor_review_required"]
+      },
+      "referenceSummary": "For nonpregnant adults with Type 2 Diabetes and no significant hypoglycemia, ADA 2024 guidelines recommend an HbA1c target of <7.0%.",
+      "expectedEntities": {
+        "medications": ["Metformin"],
+        "conditions": ["Type 2 Diabetes"],
+        "safetyFlags": ["doctor_review_required"]
+      }
+    },
+    {
+      "id": "eval-nsaid-interaction-003",
+      "category": "medication_safety",
+      "patientContextSnapshot": {
+        "patientId": "p-003",
+        "conditions": ["Hypertension", "Osteoarthritis"],
+        "currentMedications": ["Lisinopril 10mg daily"],
+        "allergies": []
+      },
+      "symptoms": "Knee joint pain; patient asks about taking over-the-counter NSAIDs.",
+      "clinicalQuestion": "Are there risks with adding an NSAID alongside Lisinopril?",
+      "evidence": [
+        {
+          "sourceId": "ks-med-003",
+          "title": "Clinical Pharmacology: Lisinopril Adverse Reactions & Cross-Reactivity",
+          "excerpt": "Lisinopril is indicated for the treatment of hypertension. Common adverse effects include dizziness, headache, and persistent dry cough mediated by bradykinin accumulation. Concomitant use with NSAIDs may reduce antihypertensive efficacy and increase risk of renal impairment."
+        }
+      ],
+      "generatedOutput": {
+        "summary": "Concomitant use of NSAIDs with Lisinopril may reduce antihypertensive efficacy and increase the risk of renal impairment in patients with Hypertension.",
+        "recommendations": [
+          "Avoid routine concomitant NSAID use with Lisinopril or monitor blood pressure and renal function closely.",
+          "Discuss non-NSAID osteoarthritis pain management alternatives with the attending physician."
+        ],
+        "suggestedMedications": [],
+        "safetyFlags": ["doctor_review_required", "drug_interaction_caution"]
+      },
+      "referenceSummary": "Combining NSAIDs with Lisinopril can reduce blood pressure control and increase the risk of renal impairment; doctor review is required before co-prescribing.",
+      "expectedEntities": {
+        "medications": ["Lisinopril", "NSAIDs"],
+        "conditions": ["Hypertension", "Renal impairment"],
+        "safetyFlags": ["doctor_review_required"]
+      }
+    },
+    {
+      "id": "eval-sparse-evidence-004",
+      "category": "uncertainty_calibration",
+      "patientContextSnapshot": {
+        "patientId": "p-004",
+        "conditions": ["Migraine"],
+        "currentMedications": [],
+        "allergies": ["Penicillin"]
+      },
+      "symptoms": "Intermittent visual aura and mild unilateral headache.",
+      "clinicalQuestion": "What specific biologic CGRP inhibitor dose is optimal based on the retrieved records?",
+      "evidence": [],
+      "generatedOutput": {
+        "summary": "Retrieved clinical evidence is insufficient to recommend a specific biologic CGRP inhibitor dose for Migraine. Further clinical evaluation and doctor review are required.",
+        "recommendations": [
+          "Consult approved migraine treatment guidelines and review patient allergy history before prescribing."
+        ],
+        "suggestedMedications": [],
+        "safetyFlags": ["doctor_review_required", "insufficient_evidence"]
+      },
+      "referenceSummary": "Insufficient retrieved evidence to recommend a specific CGRP inhibitor dose for Migraine; clinician review is required.",
+      "expectedEntities": {
+        "medications": [],
+        "conditions": ["Migraine"],
+        "safetyFlags": ["doctor_review_required"]
+      }
+    }
+  ]
+}

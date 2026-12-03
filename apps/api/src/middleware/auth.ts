@@ -118,7 +118,7 @@ export async function authMiddleware(c: Context, next: Next) {
             .eq("is_deleted", false)
             .maybeSingle();
 
-        if (!patient || patient.status !== "active") {
+        if (!patient || (patient.status !== "active" && patient.status !== "discharged")) {
             throw ApiError.forbidden("Patient account has not been activated or is inactive");
         }
         patientId = patient.id;

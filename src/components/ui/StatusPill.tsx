@@ -1,9 +1,10 @@
-type PillStatus = "active" | "invited" | "pending" | "open" | "acknowledged" | "resolved" | "taken" | "late" | "skipped" | "missed" | "improving" | "stable" | "declining";
+type PillStatus = "active" | "invited" | "pending" | "discharged" | "open" | "acknowledged" | "resolved" | "taken" | "late" | "skipped" | "missed" | "improving" | "stable" | "declining";
 
 const config: Record<PillStatus, { label: string; classes: string; dot: string }> = {
   active: { label: "Active", classes: "bg-emerald-50 text-emerald-700 border border-emerald-200", dot: "bg-emerald-500" },
   invited: { label: "Invited", classes: "bg-cyan-50 text-cyan-700 border border-cyan-200", dot: "bg-cyan-500" },
   pending: { label: "Pending", classes: "bg-amber-50 text-amber-700 border border-amber-200", dot: "bg-amber-500" },
+  discharged: { label: "Discharged", classes: "bg-indigo-50 text-indigo-700 border border-indigo-200", dot: "bg-indigo-500" },
   open: { label: "Open", classes: "bg-rose-50 text-rose-700 border border-rose-200", dot: "bg-rose-500" },
   acknowledged: { label: "Acknowledged", classes: "bg-amber-50 text-amber-700 border border-amber-200", dot: "bg-amber-500" },
   resolved: { label: "Resolved", classes: "bg-emerald-50 text-emerald-700 border border-emerald-200", dot: "bg-emerald-500" },

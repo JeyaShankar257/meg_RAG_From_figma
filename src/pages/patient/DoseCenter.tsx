@@ -302,6 +302,14 @@ export default function DoseCenter() {
         </div>
       )}
 
+      {user?.patientStatus === "discharged" && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 p-3.5 text-xs text-indigo-800">
+          <strong>Care Completed:</strong> Your treatment plan has been
+          discharged. Daily reminders are paused, and your past dose history
+          remains available below.
+        </div>
+      )}
+
       {!loading && !error && doses.length === 0 && (
         <Card padding="lg" className="text-center py-8">
           <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">

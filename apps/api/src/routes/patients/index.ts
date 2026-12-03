@@ -50,6 +50,7 @@ patientsRouter.get("/", async (c) => {
     const user = c.get("user");
     const admin = getAdminClient();
 
+    const statusFilter = c.req.query("status");
     let query = admin
         .from("patients")
         .select(`
@@ -61,12 +62,20 @@ patientsRouter.get("/", async (c) => {
             date_of_birth,
             contact_email,
             contact_phone,
+            discharged_at,
+            discharge_notes,
             created_at,
             updated_at,
             care_team_assignments!inner(doctor_profile_id, revoked_at)
         `)
         .eq("workspace_id", user.workspaceId)
         .eq("is_deleted", false);
+
+    if (statusFilter === "discharged") {
+        query = query.eq("status", "discharged");
+    } else if (statusFilter === "active") {
+        query = query.neq("status", "discharged");
+    }
 
     if (user.role === "doctor") {
         query = query
@@ -115,7 +124,7 @@ patientsRouter.get("/", async (c) => {
 // ─── 2. Get Patient Details (GET /patients/:id) ──────────────────────────────
 patientsRouter.get("/:id", async (c) => {
     const user = c.get("user");
-    const requestedId = c.req.param("id");
+    const requestedId = c.req.param("id") || "";
     const candidateIds = [
         requestedId,
         requestedId.replace(/^PT-/i, "p-"),
@@ -1323,6 +1332,269 @@ patientsRouter.post("/:id/resend-invite", async (c) => {
         success: true,
         message: `Activation email sent to ${recipientEmail}`,
         deliveryMethod,
+    });
+});
+
+// ─── Condition Status Update (PATCH /patients/:id/conditions/:conditionId) ────
+const conditionStatusSchema = z.object({
+    status: z.enum(["active", "resolved"]),
+});
+
+patientsRouter.patch("/:id/conditions/:conditionId", requireRole("doctor", "admin"), async (c) => {
+    const user = c.get("user");
+    const requestedId = c.req.param("id") || "";
+    const conditionId = c.req.param("conditionId");
+    const correlationId = (c.get("correlationId") as string) || "corr-" + Date.now();
+    const { status } = conditionStatusSchema.parse(await c.req.json());
+
+    const admin = getAdminClient();
+    const candidateIds = [
+        requestedId,
+        requestedId.replace(/^PT-/i, "p-"),
+        requestedId.replace(/^PT-/i, "P-"),
+    ];
+    const { data: patient, error: pErr } = await admin
+        .from("patients")
+        .select("id, workspace_id, profile_id")
+        .in("id", candidateIds)
+        .eq("is_deleted", false)
+        .limit(1)
+        .maybeSingle();
+
+    if (pErr || !patient || patient.workspace_id !== user.workspaceId) {
+        throw ApiError.notFound("Patient record not found");
+    }
+
+    if (user.role === "doctor") {
+        const { data: assignment } = await admin
+            .from("care_team_assignments")
+            .select("id")
+            .eq("patient_id", patient.id)
+            .eq("doctor_profile_id", user.profileId)
+            .is("revoked_at", null)
+            .maybeSingle();
+        if (!assignment) {
+            throw ApiError.forbidden("Access denied for this patient");
+        }
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: updated, error: uErr } = await admin
+        .from("conditions")
+        .update({
+            status,
+            resolved_at: status === "resolved" ? nowIso : null,
+            resolved_by_profile_id: status === "resolved" ? user.profileId : null,
+        })
+        .eq("id", conditionId)
+        .eq("patient_id", patient.id)
+        .select("*")
+        .maybeSingle();
+
+    if (uErr) {
+        throw ApiError.internal("Failed to update condition status", uErr.message);
+    }
+    if (!updated) {
+        throw ApiError.notFound("Condition not found");
+    }
+
+    await admin.from("audit_events").insert({
+        workspace_id: user.workspaceId,
+        actor_profile_id: user.profileId,
+        action: "condition.status_update",
+        target_type: "condition",
+        target_id: conditionId,
+        correlation_id: correlationId,
+        outcome: "success",
+        occurred_at: nowIso,
+    });
+
+    return c.json({
+        success: true,
+        condition: {
+            id: updated.id,
+            patientId: updated.patient_id,
+            name: updated.name,
+            diagnosedAt: updated.diagnosed_at,
+            status: updated.status,
+            resolvedAt: updated.resolved_at,
+        },
+    });
+});
+
+// ─── Patient Discharge / Archive (POST /patients/:id/discharge) ───────────────
+const dischargePatientSchema = z.object({
+    dischargeNotes: z.string().max(2000).optional(),
+    stopActiveMedications: z.boolean().optional().default(true),
+});
+
+patientsRouter.post("/:id/discharge", requireRole("doctor", "admin"), async (c) => {
+    const user = c.get("user");
+    const requestedId = c.req.param("id") || "";
+    const correlationId = (c.get("correlationId") as string) || "corr-" + Date.now();
+    const body = dischargePatientSchema.parse(await c.req.json().catch(() => ({})));
+
+    const admin = getAdminClient();
+    const candidateIds = [
+        requestedId,
+        requestedId.replace(/^PT-/i, "p-"),
+        requestedId.replace(/^PT-/i, "P-"),
+    ];
+    const { data: patient, error: pErr } = await admin
+        .from("patients")
+        .select("id, workspace_id, status")
+        .in("id", candidateIds)
+        .eq("is_deleted", false)
+        .limit(1)
+        .maybeSingle();
+
+    if (pErr || !patient || patient.workspace_id !== user.workspaceId) {
+        throw ApiError.notFound("Patient record not found");
+    }
+
+    if (user.role === "doctor") {
+        const { data: assignment } = await admin
+            .from("care_team_assignments")
+            .select("id")
+            .eq("patient_id", patient.id)
+            .eq("doctor_profile_id", user.profileId)
+            .is("revoked_at", null)
+            .maybeSingle();
+        if (!assignment) {
+            throw ApiError.forbidden("Access denied for this patient");
+        }
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: updatedPatient, error: uErr } = await admin
+        .from("patients")
+        .update({
+            status: "discharged",
+            discharged_at: nowIso,
+            discharged_by_profile_id: user.profileId,
+            discharge_notes: body.dischargeNotes?.trim() || null,
+            updated_at: nowIso,
+        })
+        .eq("id", patient.id)
+        .select("*")
+        .single();
+
+    if (uErr || !updatedPatient) {
+        throw ApiError.internal("Failed to discharge patient", uErr?.message);
+    }
+
+    if (body.stopActiveMedications) {
+        await admin
+            .from("medications")
+            .update({ is_active: false })
+            .eq("patient_id", patient.id)
+            .eq("is_active", true);
+    }
+
+    await admin
+        .from("escalations")
+        .update({
+            status: "resolved",
+            acknowledged_by_profile_id: user.profileId,
+            acknowledged_at: nowIso,
+        })
+        .eq("patient_id", patient.id)
+        .eq("status", "open");
+
+    await admin.from("audit_events").insert({
+        workspace_id: user.workspaceId,
+        actor_profile_id: user.profileId,
+        action: "patient.discharge",
+        target_type: "patient",
+        target_id: patient.id,
+        correlation_id: correlationId,
+        outcome: "success",
+        occurred_at: nowIso,
+    });
+
+    return c.json({
+        success: true,
+        patient: {
+            id: updatedPatient.id,
+            status: updatedPatient.status,
+            dischargedAt: updatedPatient.discharged_at,
+            dischargeNotes: updatedPatient.discharge_notes,
+        },
+    });
+});
+
+// ─── Patient Reactivate (POST /patients/:id/reactivate) ──────────────────────
+patientsRouter.post("/:id/reactivate", requireRole("doctor", "admin"), async (c) => {
+    const user = c.get("user");
+    const requestedId = c.req.param("id") || "";
+    const correlationId = (c.get("correlationId") as string) || "corr-" + Date.now();
+
+    const admin = getAdminClient();
+    const candidateIds = [
+        requestedId,
+        requestedId.replace(/^PT-/i, "p-"),
+        requestedId.replace(/^PT-/i, "P-"),
+    ];
+    const { data: patient, error: pErr } = await admin
+        .from("patients")
+        .select("id, workspace_id, status")
+        .in("id", candidateIds)
+        .eq("is_deleted", false)
+        .limit(1)
+        .maybeSingle();
+
+    if (pErr || !patient || patient.workspace_id !== user.workspaceId) {
+        throw ApiError.notFound("Patient record not found");
+    }
+
+    if (user.role === "doctor") {
+        const { data: assignment } = await admin
+            .from("care_team_assignments")
+            .select("id")
+            .eq("patient_id", patient.id)
+            .eq("doctor_profile_id", user.profileId)
+            .is("revoked_at", null)
+            .maybeSingle();
+        if (!assignment) {
+            throw ApiError.forbidden("Access denied for this patient");
+        }
+    }
+
+    const nowIso = new Date().toISOString();
+    const { data: updatedPatient, error: uErr } = await admin
+        .from("patients")
+        .update({
+            status: "active",
+            discharged_at: null,
+            discharged_by_profile_id: null,
+            discharge_notes: null,
+            updated_at: nowIso,
+        })
+        .eq("id", patient.id)
+        .select("*")
+        .single();
+
+    if (uErr || !updatedPatient) {
+        throw ApiError.internal("Failed to reactivate patient", uErr?.message);
+    }
+
+    await admin.from("audit_events").insert({
+        workspace_id: user.workspaceId,
+        actor_profile_id: user.profileId,
+        action: "patient.reactivate",
+        target_type: "patient",
+        target_id: patient.id,
+        correlation_id: correlationId,
+        outcome: "success",
+        occurred_at: nowIso,
+    });
+
+    return c.json({
+        success: true,
+        patient: {
+            id: updatedPatient.id,
+            status: updatedPatient.status,
+        },
     });
 });
 

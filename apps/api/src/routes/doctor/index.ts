@@ -133,7 +133,7 @@ doctorRouter.post(
         // 4. Assemble authorized patient context (Task 4.1)
         const [{ data: conditions }, { data: medications }, { data: visits }, { data: adherence }, { data: reports }] =
             await Promise.all([
-                admin.from("conditions").select("name, diagnosed_at").eq("patient_id", patientId),
+                admin.from("conditions").select("name, diagnosed_at, status").eq("patient_id", patientId),
                 admin.from("prescriptions").select("name, dosage, frequency, status").eq("patient_id", patientId).eq("status", "active"),
                 admin.from("visits").select("visit_date, notes").eq("patient_id", patientId).order("visit_date", { ascending: false }).limit(3),
                 admin.from("adherence_records").select("adherence_rate, window_days").eq("patient_id", patientId).maybeSingle(),
@@ -142,7 +142,9 @@ doctorRouter.post(
 
         const patientContextSnapshot = {
             fullName: patient.full_name,
-            conditions: (conditions ?? []).map((c) => c.name),
+            conditions: (conditions ?? []).map((c: any) =>
+                c.status === "resolved" ? `${c.name} (resolved)` : c.name,
+            ),
             currentMedications: (medications ?? []).map((m) => `${m.name} ${m.dosage} (${m.frequency})`),
             recentVisits: (visits ?? []).map((v) => ({ date: v.visit_date, summary: v.notes })),
             adherenceRate: adherence ? adherence.adherence_rate : 0.95,
@@ -891,13 +893,14 @@ doctorRouter.get("/dashboard", requireRole("doctor", "admin"), async (c) => {
             if (pIds.length > 0) {
                 const { data: pts, error: pErr } = await admin
                     .from("patients")
-                    .select("id, full_name")
+                    .select("id, full_name, status")
                     .in("id", pIds)
                     .eq("workspace_id", user.workspaceId)
                     .eq("is_deleted", false);
 
                 if (pErr) throw pErr;
                 for (const p of pts || []) {
+                    if (p.status === "discharged") continue;
                     assignedPatientIds.push(p.id);
                     patientMap.set(p.id, p.full_name);
                 }
@@ -906,12 +909,13 @@ doctorRouter.get("/dashboard", requireRole("doctor", "admin"), async (c) => {
             // Admin role has workspace-wide scope
             const { data: pts, error: pErr } = await admin
                 .from("patients")
-                .select("id, full_name")
+                .select("id, full_name, status")
                 .eq("workspace_id", user.workspaceId)
                 .eq("is_deleted", false);
 
             if (pErr) throw pErr;
             for (const p of pts || []) {
+                if (p.status === "discharged") continue;
                 assignedPatientIds.push(p.id);
                 patientMap.set(p.id, p.full_name);
             }

@@ -42,10 +42,21 @@ type ApiPatient = {
   contact_phone?: string
   gender?: string
   address?: string
-  status?: "active" | "invited" | "pending" | "inactive"
+  status?: "active" | "invited" | "pending" | "inactive" | "discharged"
+  discharged_at?: string | null
+  discharge_notes?: string | null
   hasEscalation?: boolean
   has_escalation?: boolean
-  conditions?: Array<string | { name?: string }>
+  conditions?: Array<
+    | string
+    | {
+        id?: string
+        name?: string
+        status?: "active" | "resolved"
+        diagnosed_at?: string
+        resolved_at?: string | null
+      }
+  >
   visits?: Array<{ visit_date?: string }>
 }
 
@@ -54,6 +65,26 @@ export function normalizePatient(patient: ApiPatient): Patient {
   const patientId = patient.id.toUpperCase().startsWith("P-")
     ? `PT-${patient.id.slice(2)}`
     : patient.id
+
+  const conditionRecords = Array.isArray(patient.conditions)
+    ? patient.conditions
+        .map((condition, idx) =>
+          typeof condition === "string"
+            ? {
+                id: `cond-${idx}`,
+                name: condition,
+                status: "active" as const,
+              }
+            : {
+                id: condition.id ?? `cond-${idx}`,
+                name: condition.name ?? "",
+                status: (condition.status ?? "active") as "active" | "resolved",
+                diagnosedAt: condition.diagnosed_at,
+                resolvedAt: condition.resolved_at ?? undefined,
+              },
+        )
+        .filter((c) => Boolean(c.name))
+    : []
 
   return {
     id: patient.id,
@@ -74,13 +105,10 @@ export function normalizePatient(patient: ApiPatient): Patient {
       patient.status === "inactive" ? "pending" : (patient.status ?? "pending"),
     assignedDoctor: "",
     careTeam: [],
-    conditions: Array.isArray(patient.conditions)
-      ? patient.conditions
-          .map((condition) =>
-            typeof condition === "string" ? condition : condition.name,
-          )
-          .filter((condition): condition is string => Boolean(condition))
-      : [],
+    conditions: conditionRecords.map((c) => c.name),
+    conditionRecords,
+    dischargedAt: patient.discharged_at ?? undefined,
+    dischargeNotes: patient.discharge_notes ?? undefined,
     adherenceScore: 0,
     trend: "stable",
     hasEscalation: Boolean(patient.hasEscalation ?? patient.has_escalation),
@@ -561,13 +589,13 @@ export const api = {
   },
 
   patients: {
-    list: () =>
+    list: (statusFilter?: "active" | "discharged" | "all") =>
       isBackendConfigured()
-        ? request<{ patients: ApiPatient[] }>("/patients").then(
-            ({ patients }) => ({
-              patients: patients.map(normalizePatient),
-            }),
-          )
+        ? request<{ patients: ApiPatient[] }>(
+            `/patients${statusFilter ? `?status=${statusFilter}` : ""}`,
+          ).then(({ patients }) => ({
+            patients: patients.map(normalizePatient),
+          }))
         : Promise.resolve({ patients: DEMO_PATIENTS }),
 
     get: (id: string) =>
@@ -618,6 +646,77 @@ export const api = {
         : Promise.resolve({
             success: true,
             message: "Demo invitation resent successfully.",
+          }),
+
+    updateConditionStatus: (
+      patientId: string,
+      conditionId: string,
+      status: "active" | "resolved",
+    ) =>
+      isBackendConfigured()
+        ? request<{
+            success: boolean
+            condition: {
+              id: string
+              patientId: string
+              name: string
+              status: "active" | "resolved"
+              resolvedAt?: string | null
+            }
+          }>(`/patients/${patientId}/conditions/${conditionId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status }),
+          })
+        : Promise.resolve({
+            success: true,
+            condition: {
+              id: conditionId,
+              patientId,
+              name: "Condition",
+              status,
+              resolvedAt:
+                status === "resolved" ? new Date().toISOString() : null,
+            },
+          }),
+
+    discharge: (
+      patientId: string,
+      data?: { dischargeNotes?: string; stopActiveMedications?: boolean },
+    ) =>
+      isBackendConfigured()
+        ? request<{
+            success: boolean
+            patient: {
+              id: string
+              status: "discharged"
+              dischargedAt: string
+              dischargeNotes?: string | null
+            }
+          }>(`/patients/${patientId}/discharge`, {
+            method: "POST",
+            body: JSON.stringify(data ?? {}),
+          })
+        : Promise.resolve({
+            success: true,
+            patient: {
+              id: patientId,
+              status: "discharged" as const,
+              dischargedAt: new Date().toISOString(),
+              dischargeNotes: data?.dischargeNotes ?? null,
+            },
+          }),
+
+    reactivate: (patientId: string) =>
+      isBackendConfigured()
+        ? request<{
+            success: boolean
+            patient: { id: string; status: "active" }
+          }>(`/patients/${patientId}/reactivate`, {
+            method: "POST",
+          })
+        : Promise.resolve({
+            success: true,
+            patient: { id: patientId, status: "active" as const },
           }),
 
     getVisits: (patientId: string) =>

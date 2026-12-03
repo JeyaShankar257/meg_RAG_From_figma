@@ -55,6 +55,11 @@ export default function PatientShell() {
           </div>
         </div>
         <div className="flex items-center gap-3">
+          {user?.patientStatus === "discharged" && (
+            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs px-2.5 py-0.5 rounded-full font-medium">
+              Care Completed
+            </span>
+          )}
           {!isBackendConfigured() && (
             <span className="bg-amber-50 text-amber-600 border border-amber-200 text-xs px-2 py-0.5 rounded-full font-medium">
               Demo

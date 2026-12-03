@@ -22,6 +22,9 @@ export default function DoctorDashboard() {
   const navigate = useNavigate()
 
   const [searchQuery, setSearchQuery] = useState("")
+  const [statusFilter, setStatusFilter] = useState<
+    "active" | "discharged" | "all"
+  >("active")
 
   const [searchId, setSearchId] = useState("")
 
@@ -82,11 +85,25 @@ export default function DoctorDashboard() {
     loadData()
   }, [loadData])
 
-  const filtered = patients.filter(
-    (p) =>
+  const filtered = patients.filter((p) => {
+    const matchesSearch =
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.patientId.toLowerCase().includes(searchQuery.toLowerCase()),
-  )
+      p.patientId.toLowerCase().includes(searchQuery.toLowerCase())
+    const matchesStatus =
+      statusFilter === "all"
+        ? true
+        : statusFilter === "discharged"
+          ? p.status === "discharged"
+          : p.status !== "discharged"
+    return matchesSearch && matchesStatus
+  })
+
+  const activePatientsCount = patients.filter(
+    (p) => p.status !== "discharged",
+  ).length
+  const dischargedPatientsCount = patients.filter(
+    (p) => p.status === "discharged",
+  ).length
 
   const openEscalations = patients.filter((patient) => patient.hasEscalation)
 
@@ -350,10 +367,47 @@ export default function DoctorDashboard() {
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Patient list */}
         <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
-              Assigned Patients
-            </h2>
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="text-base font-semibold text-slate-900">
+                Assigned Patients
+              </h2>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("active")}
+                  className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    statusFilter === "active"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Active ({activePatientsCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("discharged")}
+                  className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    statusFilter === "discharged"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Discharged ({dischargedPatientsCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("all")}
+                  className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                    statusFilter === "all"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  All ({patients.length})
+                </button>
+              </div>
+            </div>
             <div className="flex gap-2">
               <input
                 value={searchQuery}

@@ -7,6 +7,8 @@ import AdherenceRing from "../../components/charts/AdherenceRing"
 import TrendSparkline from "../../components/charts/TrendSparkline"
 import { api, getPatientId } from "../../lib/api/apiClient"
 import { useSession } from "../../lib/auth/SessionProvider"
+import StatusPill from "../../components/ui/StatusPill"
+import type { Patient } from "../../lib/types"
 
 type PatientMedication = {
   id: string
@@ -79,6 +81,7 @@ export default function PatientDashboard() {
   } | null>(null)
 
   const [sparklinePoints, setSparklinePoints] = useState<number[]>([])
+  const [patientRecord, setPatientRecord] = useState<Patient | null>(null)
 
   useEffect(() => {
     if (!user) return
@@ -105,10 +108,21 @@ export default function PatientDashboard() {
       api.patients.getDoseSchedules(patientId, todayLocalDate),
 
       api.patients.getVisits(patientId).catch(() => ({ visits: [] })),
+
+      api.patients.get(patientId).catch(() => null),
     ])
 
-      .then(([medicationResult, adherenceResult, scheduleResult, visitsResult]) => {
-        const schedules = scheduleResult.schedules || []
+      .then(
+        ([
+          medicationResult,
+          adherenceResult,
+          scheduleResult,
+          visitsResult,
+          patientRes,
+        ]) => {
+          const loadedPatient = patientRes?.patient ?? null
+          setPatientRecord(loadedPatient)
+          const schedules = scheduleResult.schedules || []
 
         setActiveMeds(
           medicationResult.medications.map((medication: any) => {
@@ -177,6 +191,8 @@ export default function PatientDashboard() {
           )
         ) {
           setNextScheduledDose("All doses completed for today! 🎉")
+        } else if (loadedPatient?.status === "discharged") {
+          setNextScheduledDose("Treatment completed — no active doses required")
         } else {
           setNextScheduledDose("No upcoming doses scheduled")
         }
@@ -239,6 +255,47 @@ export default function PatientDashboard() {
           {error}
         </p>
       )}
+
+      {!loading && patientRecord?.status === "discharged" && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 p-4 text-sm text-indigo-900">
+          <div className="font-semibold">
+            Care Completed / Discharged
+            {patientRecord.dischargedAt
+              ? ` · ${new Date(patientRecord.dischargedAt).toLocaleDateString()}`
+              : ""}
+          </div>
+          <p className="text-xs text-indigo-700 mt-1">
+            Your active treatment plan has been completed. Your visit history,
+            reports, and adherence records remain available here for reference.
+          </p>
+          {patientRecord.dischargeNotes && (
+            <p className="text-xs text-indigo-800 mt-1.5 font-medium">
+              Doctor&apos;s closing note: {patientRecord.dischargeNotes}
+            </p>
+          )}
+        </div>
+      )}
+
+      {!loading &&
+        patientRecord?.conditionRecords &&
+        patientRecord.conditionRecords.length > 0 && (
+          <Card padding="md">
+            <div className="text-sm font-semibold text-slate-800 mb-2.5">
+              My Conditions
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {patientRecord.conditionRecords.map((cond) => (
+                <div
+                  key={cond.id}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+                >
+                  <span>{cond.name}</span>
+                  <StatusPill status={cond.status} />
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
 
       {loading ? (
         <div className="space-y-4 animate-pulse">

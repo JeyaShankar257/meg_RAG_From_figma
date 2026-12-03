@@ -173,7 +173,7 @@ export async function evaluateDailyPatternForPatient(
 
     const patientQuery = admin
         .from("patients")
-        .select("id, workspace_id, profile_id, full_name, contact_email, guardian_name, guardian_email, guardian_phone");
+        .select("id, workspace_id, profile_id, status, full_name, contact_email, guardian_name, guardian_email, guardian_phone");
     const { data: patient, error: pErr } = typeof (patientQuery as any).in === "function"
         ? await (patientQuery as any).in("id", candidateIds).maybeSingle()
         : await patientQuery.eq("id", patientId).maybeSingle();
@@ -183,6 +183,25 @@ export async function evaluateDailyPatternForPatient(
     }
 
     const resolvedPatientId = patient.id;
+
+    if (patient.status === "discharged" && !options.force) {
+        return {
+            success: true,
+            patientId: resolvedPatientId,
+            patientName: patient.full_name,
+            adherenceScore: 100,
+            currentStreakDays: 0,
+            consecutiveSkips: 0,
+            level1Triggered: false,
+            level2Triggered: false,
+            warningSent: false,
+            warningInCooldown: false,
+            sosTriggered: false,
+            guardianNotified: false,
+            correlationId,
+            evaluatedAt,
+        };
+    }
 
     // 2. Fetch active prescriptions
     const { data: prescriptions } = await admin
@@ -322,8 +341,9 @@ export async function evaluateDailyPatternForPatient(
             // Send warning email to patient
             const risks = getDrugSpecificRisks(activeMeds);
             const patientEmail = patient.contact_email || "patient.rivera@example.com";
+            const websiteUrl = (process.env["API_ORIGIN"] || "http://localhost:8443").replace(/\/$/, "");
             const emailSubject = `Important Notice: Clinical Medication Adherence Alert for ${patient.full_name}`;
-            const emailText = `Hello ${patient.full_name},\n\nOur clinical care team noticed that you have missed or skipped your prescribed medication for ${consecutiveSkips} consecutive day(s).\n\nPotential Health Risks:\n${risks.map((r) => `• ${r}`).join("\n")}\n\nPlease take your prescribed dose as soon as possible, or log in to the Patient Portal to report any side effects or speak with your care team.\n\nMedNova Clinical Adherence Team`;
+            const emailText = `Hello ${patient.full_name},\n\nOur clinical care team noticed that you have missed or skipped your prescribed medication for ${consecutiveSkips} consecutive day(s).\n\nPotential Health Risks:\n${risks.map((r) => `• ${r}`).join("\n")}\n\nPlease take your prescribed dose as soon as possible, or log in to the Patient Portal (${websiteUrl}/patient) to report any side effects or speak with your care team.\n\nMedNova Clinical Adherence Team\n${websiteUrl}`;
 
             await sendEmail({
                 to: patientEmail,
@@ -441,8 +461,9 @@ export async function evaluateDailyPatternForPatient(
 
         // Notify Guardian if registered
         if (patient.guardian_email) {
+            const websiteUrl = (process.env["API_ORIGIN"] || "http://localhost:8443").replace(/\/$/, "");
             const guardianSubject = `URGENT CARE ALERT: Immediate Health Follow-Up Required for ${patient.full_name}`;
-            const guardianText = `Dear ${patient.guardian_name || "Emergency Caregiver"},\n\nThis is an urgent clinical notice from the MedNova Care Team regarding ${patient.full_name}.\n\nOur continuous monitoring has identified ${consecutiveSkips} consecutive days of unlogged critical medication doses. The patient has not responded to preliminary health notices.\n\nPlease check on ${patient.full_name} immediately to ensure their safety and well-being. The attending physician has also received an urgent escalation alert.\n\nMedNova Clinical Emergency Monitoring`;
+            const guardianText = `Dear ${patient.guardian_name || "Emergency Caregiver"},\n\nThis is an urgent clinical notice from the MedNova Care Team regarding ${patient.full_name}.\n\nOur continuous monitoring has identified ${consecutiveSkips} consecutive days of unlogged critical medication doses. The patient has not responded to preliminary health notices.\n\nPlease check on ${patient.full_name} immediately to ensure their safety and well-being. The attending physician has also received an urgent escalation alert.\n\nMedNova Portal: ${websiteUrl}\nMedNova Clinical Emergency Monitoring`;
 
             await sendEmail({
                 to: patient.guardian_email,

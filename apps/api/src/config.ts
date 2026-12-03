@@ -24,6 +24,8 @@ export interface EnvConfig {
     resendFromAddress: string;
     geminiApiKey: string;
     geminiModel: string;
+    groqApiKey?: string;
+    groqJudgeModel: string;
     agentsServiceUrl: string;
     agentsInternalSecret: string;
     demoMode: boolean;
@@ -168,6 +170,8 @@ export function validateEnv(customEnv?: NodeJS.ProcessEnv): EnvConfig {
     const reportsBucketName = optionalEnv("REPORTS_BUCKET_NAME", "medical-reports", env);
     const signedUrlExpirySeconds = requireInt("SIGNED_URL_EXPIRY_SECONDS", 300, env);
     const geminiModel = optionalEnv("GEMINI_MODEL", "gemini-1.5-pro", env);
+    const groqApiKey = env["GROQ_API_KEY"]?.trim() || undefined;
+    const groqJudgeModel = optionalEnv("GROQ_JUDGE_MODEL", "openai/gpt-oss-120b", env);
 
     return {
         supabaseUrl: supabaseUrl!,
@@ -187,6 +191,8 @@ export function validateEnv(customEnv?: NodeJS.ProcessEnv): EnvConfig {
         resendFromAddress: resendFromAddress!,
         geminiApiKey: geminiApiKey!,
         geminiModel,
+        groqApiKey,
+        groqJudgeModel,
         agentsServiceUrl: agentsServiceUrl!,
         agentsInternalSecret: agentsInternalSecret!,
         demoMode,
@@ -223,6 +229,7 @@ export function getConfig(): EnvConfig {
                 resendFromAddress: "demo@mednova.local",
                 geminiApiKey: "demo-gemini-key",
                 geminiModel: "gemini-1.5-pro",
+                groqJudgeModel: "openai/gpt-oss-120b",
                 agentsServiceUrl: "http://localhost:8001",
                 agentsInternalSecret: "demo-agent-secret",
                 demoMode: true,
